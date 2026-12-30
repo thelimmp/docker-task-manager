@@ -1,99 +1,89 @@
-# TaskFlow — Docker Full-Stack Task Manager
+# TaskFlow — Gestor de Tareas Full-Stack con Docker
 
-A modern, containerized **3-tier Task Manager** built with **React 18 + Vite**, **Nginx reverse proxy**, **Node.js + Express**, and **MongoDB 7**, orchestrated with **Docker Compose**.
+[![CI](https://github.com/thelimmp/docker-task-manager/actions/workflows/ci.yml/badge.svg)](https://github.com/thelimmp/docker-task-manager/actions/workflows/ci.yml)
+![React](https://img.shields.io/badge/React-18%20%2B%20Vite%206-61DAFB?style=flat-square&logo=react&logoColor=black)
+![Node.js](https://img.shields.io/badge/Node.js-Express-339933?style=flat-square&logo=nodedotjs&logoColor=white)
+![MongoDB](https://img.shields.io/badge/MongoDB-7-47A248?style=flat-square&logo=mongodb&logoColor=white)
+![Docker](https://img.shields.io/badge/Docker-Compose-2496ED?style=flat-square&logo=docker&logoColor=white)
+![Licencia: MIT](https://img.shields.io/badge/Licencia-MIT-10B981?style=flat-square)
 
-Originally created for the *Parallel & Distributed Computing* course (7th Semester, Systems Engineering — UNA Puno) and upgraded with Nginx reverse proxying, input validation, repository abstraction (MongoDB + in-memory demo mode), priority/category filters, live KPI stats, dark/light mode, automated Node tests, and GitHub Actions CI.
+Aplicación **full-stack de 3 capas contenedorizada** construida con **React 18 + Vite 6**, **Nginx (reverse proxy)**, **Node.js + Express** y **MongoDB 7**, orquestada con **Docker Compose**. Incluye prioridades, categorías, fechas límite, búsqueda/filtros en vivo, dashboard KPI, modo claro/oscuro, modo *in-memory* sin Docker, pruebas `node:test` y CI.
 
----
+## Características principales
 
-## Architecture
+- **Arquitectura de 3 contenedores con proxy inverso Nginx:** el navegador solo habla con `/api/*` en `localhost:3000`, evitando problemas de CORS y DNS de contenedores.
+- **Patrón repositorio (`MongoTaskRepository` + `MemoryTaskRepository`):** permite ejecutar pruebas rápidas y previsualización local sin Docker.
+- **Productividad completa:** prioridades (`low`, `medium`, `high`), categorías, fechas de vencimiento, búsqueda, filtros combinados, KPIs en tiempo real, modal de edición, *toasts* y **modo claro/oscuro**.
+- **Seguridad y resiliencia:** `helmet`, validación de payloads y `ObjectId`, contenedor backend no-root (`USER node`), `healthchecks` IPv4/IPv6 y variables vía `.env.example`.
+
+## Arquitectura
 
 ```mermaid
 flowchart LR
-    B["Browser (localhost:3000)"] --> F["frontend (Nginx + React 18 SPA)"]
+    B["Navegador (localhost:3000)"] --> F["frontend (Nginx + React 18 SPA)"]
     F -->|"/api/* reverse proxy"| A["backend (Express REST API :5000)"]
-    A -->|"Mongoose"| M["mongodb (MongoDB 7 + volume)"]
+    A -->|"Mongoose"| M["mongodb (MongoDB 7 + volumen)"]
 ```
 
-1. **Browser** opens `http://localhost:3000` (only the frontend talks to `/api/...` — no CORS issues or hardcoded container hostnames).
-2. **`frontend` container (Nginx + Vite build)** serves the compiled React SPA and proxies `/api/*` internally over `taskflow-network` to `http://backend:5000/api/*`.
-3. **`backend` container (Express)** validates payloads, enforces security headers (`helmet`), exposes healthchecks (`/api/health`), and persists tasks via Mongoose.
-4. **`mongodb` container (Mongo 7)** stores data persistently in the `mongodb_data` Docker volume.
+## Endpoints API
 
----
+| Método | Ruta | Descripción |
+| :--- | :--- | :--- |
+| `GET` | `/api/health` | Estado del servicio, modo de almacenamiento, conexión BD y *uptime* |
+| `GET` | `/api/tasks` | Lista tareas (`?status=&priority=&category=&q=`) |
+| `GET` | `/api/tasks/stats` | Métricas agregadas (`total`, `completed`, `pending`, `completionRate`, `byPriority`) |
+| `POST` | `/api/tasks` | Crea una tarea (`title`, `description`, `priority`, `category`, `dueDate`) |
+| `PUT` | `/api/tasks/:id` | Actualiza una tarea (valida payload y `ObjectId`) |
+| `PATCH` | `/api/tasks/:id/toggle` | Alterna el estado `completed` |
+| `DELETE` | `/api/tasks/:id` | Elimina una tarea |
 
-## Quick Start
+## Inicio rápido
 
-### Option 1 — Full Stack with Docker Compose (recommended)
+### Opción 1 — Stack completo con Docker Compose (recomendado)
 
 ```bash
-cp .env.example .env   # optional — adjust credentials/ports if needed
+git clone https://github.com/thelimmp/docker-task-manager.git
+cd docker-task-manager
+cp .env.example .env   # opcional
 docker compose up --build
 ```
 
-Open:
-- **App:** `http://localhost:3000`
-- **API Health:** `http://localhost:5000/api/health`
+Abre `http://localhost:3000` (health API: `http://localhost:5000/api/health`).  
+Para detener: `docker compose down` (agrega `-v` para borrar el volumen de MongoDB).
 
-Stop containers:
-```bash
-docker compose down          # keeps MongoDB data
-docker compose down -v       # removes MongoDB volume too
-```
-
-### Option 2 — Local Preview Without Docker (in-memory mode)
+### Opción 2 — Vista previa local sin Docker (modo memoria)
 
 ```bash
-# Terminal 1: Backend (starts pre-seeded with 3 demo tasks)
-cd backend
-npm install
-npm start
+# Terminal 1: Backend (precargado con 3 tareas demo)
+cd backend && npm install && npm start
 
-# Terminal 2: Frontend (Vite dev server with /api proxy to localhost:5000)
-cd frontend
-npm install
-npm run dev
+# Terminal 2: Frontend (Vite dev server con proxy /api)
+cd frontend && npm install && npm run dev
 ```
 
-Open `http://localhost:3000`.
-
----
-
-## REST API
-
-| Method | Endpoint | Description |
-| --- | --- | --- |
-| `GET` | `/api/health` | Health status, active storage mode, DB connection, uptime |
-| `GET` | `/api/tasks` | List tasks (`?status=all\|pending\|completed&priority=all\|low\|medium\|high&category=...&q=...`) |
-| `GET` | `/api/tasks/stats` | Aggregated counts (`total`, `completed`, `pending`, `completionRate`, `byPriority`) |
-| `POST` | `/api/tasks` | Create a task (`title`, `description`, `priority`, `category`, `dueDate`) |
-| `PUT` | `/api/tasks/:id` | Update a task (validates payload & ObjectId) |
-| `PATCH` | `/api/tasks/:id/toggle` | Toggle `completed` status |
-| `DELETE` | `/api/tasks/:id` | Delete a task |
-
----
-
-## Tests & CI
+## Pruebas y CI
 
 ```bash
 cd backend
 npm test
 ```
 
-Uses Node.js built-in `node:test` + `node:assert/strict` (zero extra test dependencies). GitHub Actions (`.github/workflows/ci.yml`) runs backend API tests, builds the Vite frontend, and validates `docker compose config --quiet`.
+Usa `node:test` + `node:assert/strict` nativos (**13 pruebas**). GitHub Actions (`.github/workflows/ci.yml`) ejecuta los tests del backend, compila el build de Vite y valida `docker compose config --quiet`.
 
----
+## Estructura del proyecto
 
-## Key Improvements Over Original `JS_DOCKER`
+```text
+docker-task-manager/
+├── .github/workflows/ci.yml   # Tests backend + build Vite + Compose check
+├── backend/                   # Express REST API, repositorios y pruebas node:test
+├── frontend/                  # React 18 + Vite 6 + Nginx reverse proxy
+├── docker-compose.yml
+├── .env.example
+├── LICENSE
+└── README.md
+```
 
-- **Fixed container DNS bug:** replaced browser-side `REACT_APP_API_URL=http://backend:5000/api` (unreachable from host browsers) with an Nginx reverse proxy (`/api/` → `http://backend:5000/api/`).
-- **Removed hardcoded credentials & unused volumes** from `docker-compose.yml` in favor of `.env.example` variables with defaults.
-- **Migrated from deprecated `react-scripts 5` to Vite 6** with Nginx multi-stage production image and non-root `USER node` backend container.
-- **Added repository abstraction (`MongoTaskRepository` + `MemoryTaskRepository`)** for fast CI testing and zero-Docker local preview.
-- **Added input validation, `helmet`, ObjectId checking, `timestamps`, task priorities/categories/due dates, search & filters, KPI dashboard, edit modal, toast feedback, and Dark/Light mode.**
+## Autor y Licencia
 
----
-
-## License
-
-MIT License — see [LICENSE](LICENSE).
+Desarrollado por **Andersson C.** ([@thelimmp](https://github.com/thelimmp)).  
+Distribuido bajo la licencia [MIT](LICENSE).
